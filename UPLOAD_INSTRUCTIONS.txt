@@ -1,2 +1,2 @@
-Batch 08: game files 694-792 of 1368.
+Batch 09: game files 793-891 of 1368.
 Extract this ZIP, then upload its contents to the PenguinArcade repository.
