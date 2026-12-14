@@ -159,79 +159,86 @@ document.addEventListener('error', event => {
 // WEBSITE VIEWER
 // ==========================================
 
+let websiteLoadTimer = null;
+let currentWebsite = null;
+
 function createWebsiteViewer() {
   const grid = $('#website-grid');
 
   if (!grid || $('#website-viewer')) return;
 
   grid.insertAdjacentHTML('afterend', `
-    <section id="website-viewer"
-             class="website-viewer hidden">
-
+    <section id="website-viewer" class="website-viewer hidden">
       <div class="website-viewer-bar">
-
-        <button id="website-back"
-                class="secondary-button">
-          ← Back to websites
-        </button>
-
-        <strong id="website-viewer-title">
-          Website
-        </strong>
-
+        <button id="website-back" class="secondary-button">← Back to websites</button>
+        <strong id="website-viewer-title">Website</strong>
         <div class="website-viewer-controls">
-
-          <button id="website-reload"
-                  title="Reload">
-            ↻
-          </button>
-
-          <button id="website-fullscreen"
-                  title="Fullscreen">
-            ⛶
-          </button>
-
+          <button id="website-reload" title="Reload" aria-label="Reload">↻</button>
+          <button id="website-fullscreen" title="Fullscreen" aria-label="Fullscreen">⛶</button>
+          <a id="website-open-external" class="secondary-button" target="_blank" rel="noopener noreferrer">Open outside ↗</a>
         </div>
       </div>
+
+      <div id="website-address" class="website-address"></div>
+      <div id="website-loading" class="website-loading">Loading website…</div>
 
       <iframe
         id="website-frame"
         title="Website viewer"
         allow="autoplay; fullscreen; clipboard-read; clipboard-write"
-        allowfullscreen>
+        allowfullscreen
+        loading="eager">
       </iframe>
 
       <div class="website-viewer-notice">
-        Some websites block embedded viewing and may not load here.
+        If the site stays blank, it may block embedding. Use <strong>Open outside ↗</strong> to visit it directly.
       </div>
-
     </section>
   `);
 
-  $('#website-back').addEventListener(
-    'click',
-    closeWebsite
-  );
+  $('#website-back').addEventListener('click', closeWebsite);
 
   $('#website-reload').addEventListener('click', () => {
     const frame = $('#website-frame');
-
-    if (frame.src) frame.src = frame.src;
+    if (frame && currentWebsite) {
+      showWebsiteLoading();
+      frame.src = currentWebsite.url;
+    }
   });
 
   $('#website-fullscreen').addEventListener('click', () => {
     const frame = $('#website-frame');
+    if (frame?.requestFullscreen) frame.requestFullscreen();
+  });
 
-    if (frame.requestFullscreen) {
-      frame.requestFullscreen();
-    }
+  $('#website-frame').addEventListener('load', () => {
+    // iframe load does not guarantee the remote page was allowed to render.
+    // It only hides our loading indicator; the fallback link stays available.
+    clearTimeout(websiteLoadTimer);
+    const loading = $('#website-loading');
+    if (loading) loading.classList.add('hidden');
   });
 }
 
+function showWebsiteLoading() {
+  clearTimeout(websiteLoadTimer);
+  const loading = $('#website-loading');
+  if (loading) {
+    loading.textContent = 'Loading website…';
+    loading.classList.remove('hidden');
+  }
+  // Some blocked embeds fire an iframe load event anyway, so keep the
+  // fallback notice/link available at all times instead of claiming success.
+  websiteLoadTimer = setTimeout(() => {
+    if (loading) {
+      loading.textContent = 'Still loading? This site may block embedded viewing.';
+      loading.classList.remove('hidden');
+    }
+  }, 10000);
+}
 
 function renderWebsites() {
   const grid = $('#website-grid');
-
   if (!grid) return;
 
   createWebsiteViewer();
@@ -242,102 +249,77 @@ function renderWebsites() {
       href="${escapeHtml(site.url)}"
       data-site-index="${index}"
       aria-label="Open ${escapeHtml(site.name)}">
-
       <div class="website-image-wrap">
-
         <img
           class="website-image"
           src="${escapeHtml(site.image)}"
-          data-fallback="${escapeHtml(
-            site.fallback ||
-            'assets/sites/' + site.key + '.svg'
-          )}"
+          data-fallback="${escapeHtml(site.fallback || 'assets/sites/' + site.key + '.svg')}"
           alt="${escapeHtml(site.name)} icon"
           loading="lazy">
-
       </div>
-
       <div class="website-info">
-
         <h3>${escapeHtml(site.name)}</h3>
-
         <p>${escapeHtml(site.description)}</p>
-
-        <span class="website-open">
-          OPEN SITE <b>↗</b>
-        </span>
-
+        <span class="website-open">OPEN SITE <b>↗</b></span>
       </div>
-
     </a>
   `).join('');
 }
 
-
 function openWebsite(site) {
   try {
     const url = new URL(site.url);
-
-    if (
-      url.protocol !== 'https:' &&
-      url.protocol !== 'http:'
-    ) {
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') {
       alert('This website address is not supported.');
       return;
     }
 
     createWebsiteViewer();
+    currentWebsite = { ...site, url: url.href };
 
     $('#website-viewer-title').textContent = site.name;
-    $('#website-frame').src = url.href;
+    $('#website-address').textContent = url.hostname;
 
+    const external = $('#website-open-external');
+    external.href = url.href;
+
+    showWebsiteLoading();
+    $('#website-frame').src = url.href;
     $('#website-grid').classList.add('hidden');
     $('#website-viewer').classList.remove('hidden');
 
-    window.scrollTo({
-      top: 0,
-      behavior: 'smooth'
-    });
-
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   } catch (error) {
     alert('This website has an invalid address.');
   }
 }
 
-
 function closeWebsite() {
+  clearTimeout(websiteLoadTimer);
+  currentWebsite = null;
+
   const frame = $('#website-frame');
   const viewer = $('#website-viewer');
   const grid = $('#website-grid');
+  const loading = $('#website-loading');
 
   if (frame) frame.src = 'about:blank';
-
   if (viewer) viewer.classList.add('hidden');
-
   if (grid) grid.classList.remove('hidden');
+  if (loading) loading.classList.add('hidden');
 
-  window.scrollTo({
-    top: 0,
-    behavior: 'smooth'
-  });
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
-
 
 async function loadWebsites() {
   const grid = $('#website-grid');
 
   try {
     const response = await fetch('./websites.json');
-
-    if (!response.ok) {
-      throw new Error('Could not load websites.json');
-    }
+    if (!response.ok) throw new Error('Could not load websites.json');
 
     const data = await response.json();
-
-    if (!Array.isArray(data)) {
-      throw new Error('Website data must be a JSON array');
-    }
+    if (!Array.isArray(data)) throw new Error('Website data must be a JSON array');
 
     allWebsites = data.filter(site =>
       site &&
@@ -346,18 +328,13 @@ async function loadWebsites() {
       typeof site.image === 'string'
     );
 
-    if (activePage === 'websites') {
-      renderWebsites();
-    }
-
+    if (activePage === 'websites') renderWebsites();
   } catch (error) {
     console.error('Website loading error:', error);
-
     if (grid) {
       grid.innerHTML = `
         <div class="empty-state">
-          Could not load websites.
-          Check that websites.json contains valid JSON.
+          Could not load websites. Check that websites.json contains valid JSON.
         </div>
       `;
     }
